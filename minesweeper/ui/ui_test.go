@@ -212,10 +212,7 @@ func TestLose(t *testing.T) {
 		b.tap(30)
 		b.hold(b.pick(safe), 500*time.Millisecond) // wrong
 		b.hold(b.pick(hidden), 500*time.Millisecond)
-		b.Tap(find(b.page, func(w tw.Widget) bool {
-			k, ok := w.(*tw.IconButton)
-			return ok && k.Bounds().Y0 < 100 // the theme
-		}))
+		b.Tap(find(b.page, func(w tw.Widget) bool { _, ok := w.(*look.ThemeButton); return ok }))
 		b.shot("dark")
 		b.tap(b.pick(hidden))
 		if b.game().State != mines.Lost || !b.page.over.Get() {

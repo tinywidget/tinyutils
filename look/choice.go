@@ -5,7 +5,8 @@ import (
 	"github.com/tinywidget/tinywidget/paint"
 )
 
-// Choice is a switch between two things that have names.
+// Choice is a switch between two things that have names. It leaves the icons
+// out if there is no room for both.
 type Choice struct {
 	tw.Node
 	Labels    [2]string
@@ -47,6 +48,16 @@ func (m *Choice) Paint(c *paint.Canvas) {
 	m.half(c, 1)
 }
 
+// iconRoom is how wide an icon is with the gap after it, or 0 without icons.
+func (m *Choice) iconRoom() int {
+	t := m.Theme()
+	room, f := t.IconSize+t.Px(8), t.Fonts[tw.LabelLarge]
+	if max(f.Width(m.Labels[0]), f.Width(m.Labels[1]))+room+t.Px(24) > m.Size().W/2 {
+		return 0
+	}
+	return room
+}
+
 func (m *Choice) half(c *paint.Canvas, i int) {
 	t := m.Theme()
 	w, h, front := m.Size().W/2, m.Size().H, t.Colors.OnSurfaceVariant
@@ -58,7 +69,10 @@ func (m *Choice) half(c *paint.Canvas, i int) {
 	}
 	f := t.Fonts[tw.LabelLarge]
 	icon, label := t.Icon(m.Icons[i]), m.Labels[i]
-	x += (w - icon.Size - t.Px(8) - f.Width(label)) / 2
-	c.Icon(icon, x, (h-icon.Size)/2, front)
-	c.Text(f, x+icon.Size+t.Px(8), (h-f.Height())/2, label, front)
+	room := m.iconRoom()
+	x += (w - room - f.Width(label)) / 2
+	if room > 0 {
+		c.Icon(icon, x, (h-icon.Size)/2, front)
+	}
+	c.Text(f, x+room, (h-f.Height())/2, label, front)
 }

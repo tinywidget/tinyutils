@@ -98,10 +98,7 @@ func (p *timerPage) wheelTurned() {
 	}
 }
 
-func (p *timerPage) begin() {
-	p.Start(p.page.now(), p.chosen())
-	p.refresh()
-}
+func (p *timerPage) begin() { p.page.StartTimer(p.chosen()) }
 
 func (p *timerPage) pauseOrResume() {
 	if now := p.page.now(); p.Paused() {

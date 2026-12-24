@@ -29,9 +29,13 @@ type Page struct {
 	levels [3]level
 	level  *level
 
-	began   time.Time // of the first dig
+	// The clock goes from the first dig, but not while nobody sees the game.
+	app     *tw.App
+	frames  look.Frames
+	going   bool
+	began   time.Time     // when it last started to go
+	played  time.Duration // before that
 	seconds int
-	ticker  func() // tick; kept, because making it takes memory
 
 	left, clock, message *tw.Value[string]
 	playing, over        *tw.Value[bool]
@@ -53,27 +57,25 @@ func New() *Page {
 	p.level = &p.levels[1]
 	p.levelButton.OnPressed = p.chooseLevel
 	p.mode.Labels, p.mode.Icons = [2]string{"Dig", "Flag"}, [2]*paint.Icon{shovelIcon, flagIcon}
-	p.ticker = p.tick
+	p.frames.Each = p.tick
 	p.field = &field{onTap: p.tap, onHold: p.flag, onRoom: p.newGame}
 	p.Body = &tw.Builder{Builder: p.build}
 	return p
 }
 
 func (p *Page) build(t *tw.Theme) tw.Widget {
-	gap := &tw.SizedBox{Width: t.Px(8)}
 	return &tw.Padding{Padding: tw.All(t.Px(4)), Child: &tw.Column{
 		Spacing: t.Px(8),
 		Children: []tw.Widget{
 			&tw.Row{Children: []tw.Widget{
-				gap,
-				&tw.Expanded{Child: &tw.Row{Children: []tw.Widget{
-					&tw.Icon{Icon: mineIcon},
-					&tw.SizedBox{Width: t.Px(8)},
-					&tw.Text{Value: p.left, Style: tw.TitleLarge},
-				}}},
-				&p.levelButton,
-				&tw.Expanded{Child: &tw.Text{Value: p.clock, Style: tw.TitleLarge, TextAlign: tw.AlignRight}},
-				look.ThemeButton(),
+				&look.BackButton{},
+				&tw.SizedBox{Width: t.Px(8)},
+				&tw.Icon{Icon: mineIcon},
+				&tw.SizedBox{Width: t.Px(8)},
+				&tw.SizedBox{Width: t.Px(60), Child: &tw.Text{Value: p.left, Style: tw.TitleLarge}},
+				&tw.Expanded{Child: &p.levelButton},
+				&tw.Text{Value: p.clock, Style: tw.TitleLarge},
+				&look.ThemeButton{},
 			}},
 			&tw.Expanded{Child: p.field},
 			&tw.SizedBox{Height: t.ButtonHeight, Child: &tw.Column{Children: []tw.Widget{
@@ -101,7 +103,7 @@ func (p *Page) size(l *level) (columns, rows, mined int) {
 
 func (p *Page) newGame() {
 	p.field.show(mines.New(p.size(p.level)))
-	p.seconds = 0
+	p.going, p.played, p.seconds = false, 0, 0
 	p.levelButton.Label = p.level.name
 	p.levelButton.MarkLayout()
 	p.mode.Choose(0)
@@ -128,14 +130,10 @@ func (p *Page) tap(i int) {
 	if g.Over() {
 		return
 	}
-	now := p.App().Clock()
-	first := g.State == mines.Ready
+	now := p.app.Clock()
 	g.Dig(i, uint64(now.UnixNano())) // when someone taps is random enough
-	if first && g.State != mines.Ready {
-		p.began = now
-		p.App().Post(p.ticker)
-	}
-	p.keepTime()
+	p.Resume()
+	p.keepTime(now)
 	switch g.State {
 	case mines.Lost:
 		p.message.Set("Boom!\nThat was a mine.")
@@ -155,24 +153,52 @@ func (p *Page) flag(i int) {
 	p.refresh()
 }
 
-func (p *Page) keepTime() {
-	if p.field.game.State != mines.Ready {
-		p.seconds = int(p.App().Clock().Sub(p.began) / time.Second)
+// Mount runs when the page is shown, for the first time or again.
+func (p *Page) Mount() {
+	p.app = p.App()
+	p.Resume()
+}
+
+// Unmount runs when it has gone.
+func (p *Page) Unmount() { p.Pause() }
+
+// Resume lets the clock go, if a game is being played.
+func (p *Page) Resume() {
+	if g := p.field.game; !p.going && g != nil && g.State == mines.Playing {
+		p.going, p.began = true, p.app.Clock()
+		p.frames.Start(p.app)
 	}
 }
 
-// tick moves the clock on. While a game is played it asks to be called again
-// in the next frame.
-func (p *Page) tick() {
-	if p.field.game.State != mines.Playing {
-		return
-	}
-	p.App().Post(p.ticker)
-	before := p.seconds
-	if p.keepTime(); p.seconds != before {
-		p.clock.Set(minutes(p.seconds))
+// Pause stops the clock. The page does that by itself when it is closed;
+// this is for when something else covers it.
+func (p *Page) Pause() {
+	if p.going {
+		p.played += p.app.Clock().Sub(p.began)
+		p.going = false
 	}
 }
+
+func (p *Page) keepTime(now time.Time) {
+	if p.going {
+		p.seconds = int((p.played + now.Sub(p.began)) / time.Second)
+	}
+}
+
+// tick moves the clock on while a game is played.
+func (p *Page) tick(now time.Time) bool {
+	if !p.going || p.field.game.State != mines.Playing {
+		return false
+	}
+	before := p.seconds
+	if p.keepTime(now); p.seconds != before {
+		p.clock.Set(minutes(p.seconds))
+	}
+	return true
+}
+
+// Clock is the time played, such as 1:15.
+func (p *Page) Clock() string { return p.clock.Get() }
 
 // minutes writes 75 seconds as 1:15.
 func minutes(s int) string {

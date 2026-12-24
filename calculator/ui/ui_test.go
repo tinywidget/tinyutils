@@ -104,7 +104,7 @@ func TestTaps(t *testing.T) {
 		b.tap("±")
 		b.want("", "–170")
 
-		b.Tap(find[*tw.IconButton](b.page))
+		b.Tap(find[*look.ThemeButton](b.page))
 		if b.app.Theme().Colors != look.Dark.Colors {
 			t.Error("still light")
 		}
@@ -116,7 +116,7 @@ func TestTaps(t *testing.T) {
 		b.tap("C8÷0=")
 		b.want("8 ÷ 0", "Can't divide by zero")
 		b.shot("dark-error")
-		b.Tap(find[*tw.IconButton](b.page))
+		b.Tap(find[*look.ThemeButton](b.page))
 		b.tap("C999999999999±×0.001234567891=")
 		b.shot("light-long")
 	}

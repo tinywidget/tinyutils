@@ -5,12 +5,13 @@ import "github.com/tinywidget/tinywidget/paint"
 // Icon makes an icon in the toolkit's two sizes. draw works on a square of
 // 32 x 32.
 func Icon(draw func(p *Pen)) *paint.Icon {
-	icon := render(draw, 32)
-	icon.Small = render(draw, 24)
+	icon := IconOf(32, draw)
+	icon.Small = IconOf(24, draw)
 	return icon
 }
 
-func render(draw func(p *Pen), size int) *paint.Icon {
+// IconOf makes an icon of size x size pixels, which has to be an even number.
+func IconOf(size int, draw func(p *Pen)) *paint.Icon {
 	pix := make([]uint16, size*size)
 	p := &Pen{canvas: paint.NewCanvas(pix, size, size), scale: float32(size) / 32}
 	p.canvas.Fill(p.canvas.Clip, paint.Hex(0))

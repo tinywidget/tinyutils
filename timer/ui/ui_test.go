@@ -75,7 +75,7 @@ func (b *bench) tap(label string) {
 			return w.Label == label
 		case *tw.FilledButton:
 			return w.Label == label
-		case *tw.IconButton:
+		case *look.ThemeButton:
 			return label == "theme"
 		}
 		return false
@@ -154,11 +154,11 @@ func TestAlarm(t *testing.T) {
 		b.tap("Start")
 		b.tab(1) // it has to be seen there, too
 		b.Wait(59 * time.Second)
-		if p.alarm.shown.Get() || sound.started != 0 {
+		if p.alarm.up || sound.started != 0 {
 			t.Fatal("too early")
 		}
-		b.Wait(1100 * time.Millisecond)
-		if !p.alarm.shown.Get() || sound.started != 1 {
+		b.Wait(1300 * time.Millisecond) // and for the page to slide in
+		if !p.alarm.up || sound.started != 1 {
 			t.Fatal("no alarm")
 		}
 		b.TapAt(b.W/2, b.H/2) // too soon to be meant
@@ -177,8 +177,8 @@ func TestAlarm(t *testing.T) {
 			t.Error(sound)
 		}
 		b.TapAt(b.W/2, b.H-9)
-		b.step()
-		if p.alarm.shown.Get() || sound != (bell{1, 1}) || p.timer.Set() {
+		b.Wait(400 * time.Millisecond) // it slides away
+		if p.alarm.up || sound != (bell{1, 1}) || p.timer.Set() {
 			t.Error("still ringing", sound)
 		}
 		if !p.onWatch.Get() {
@@ -189,9 +189,23 @@ func TestAlarm(t *testing.T) {
 		b.tab(0)
 		b.tap("Start")
 		b.Wait(61 * time.Second)
-		if !p.alarm.shown.Get() || sound.started != 2 || string(p.alarm.text) != "0:00" && string(p.alarm.text) != "0:01" {
+		if !p.alarm.up || sound.started != 2 || string(p.alarm.text) != "0:00" && string(p.alarm.text) != "0:01" {
 			t.Errorf("the second alarm: %v, %s", sound, p.alarm.text)
 		}
+	}
+}
+
+// TestEscape closes the alarm with a PC's Escape key, which goes past its taps.
+func TestEscape(t *testing.T) {
+	var sound bell
+	b := start(t, 0, &sound)
+	b.tap("1 min")
+	b.tap("Start")
+	b.Wait(61 * time.Second)
+	b.app.Press(tw.KeyEscape)
+	b.Wait(time.Second)
+	if sound != (bell{1, 1}) || b.page.timer.Set() || b.app.CanPop() {
+		t.Error("still ringing", sound)
 	}
 }
 
@@ -317,7 +331,7 @@ func TestFewPixelsAndMemory(t *testing.T) {
 		t.Helper()
 		b.Wait(time.Second)
 		shown := b.Shown
-		if n := testing.AllocsPerRun(100, b.step); n != 0 || b.Shown != shown || b.page.ticking {
+		if n := testing.AllocsPerRun(100, b.step); n != 0 || b.Shown != shown {
 			t.Errorf("%s: %v allocations a frame, %d frames drawn", what, n, b.Shown-shown)
 		}
 	}

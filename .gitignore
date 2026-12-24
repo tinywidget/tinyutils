@@ -1,5 +1,6 @@
 *.bin
 /calculator/calculator
 *.elf
+/launcher/launcher
 /minesweeper/minesweeper
 /timer/timer

@@ -16,18 +16,35 @@ const (
 	deafTime = 600 * time.Millisecond
 )
 
-// alarm is the Signal for the eye: it covers the screen and flashes.
+// alarm is the Signal for the eye: a page above all others that flashes.
 type alarm struct {
 	tw.Node
-	shown *tw.Value[bool]
-	onTap func()
+	page *Page
+	up   bool // it is on the screen
 
 	since time.Duration // the end
 	text  []byte        // the same, to read
 }
 
-func (a *alarm) Start() { a.shown.Set(true) }
-func (a *alarm) Stop()  { a.shown.Set(false) }
+func (a *alarm) Start() {
+	a.up = true
+	a.page.app.Push(a)
+}
+
+func (a *alarm) Stop() {
+	if a.up {
+		a.up = false
+		a.page.app.Pop()
+	}
+}
+
+// Unmount is also called when Escape on a PC closes the page.
+func (a *alarm) Unmount() {
+	if a.up {
+		a.up = false
+		a.page.stopAlarm()
+	}
+}
 
 func (a *alarm) show(since time.Duration) {
 	flashes := a.since/flashTime != since/flashTime
@@ -43,8 +60,8 @@ func (a *alarm) Layout(c tw.Constraints) tw.Size { return tw.Size{W: c.MaxW, H: 
 func (a *alarm) Opaque() bool { return true }
 
 func (a *alarm) Pointer(e tw.PointerEvent) {
-	if e.Kind == tw.PointerUp && a.since > deafTime {
-		a.onTap()
+	if e.Kind == tw.PointerUp && a.up && a.since > deafTime {
+		a.page.stopAlarm()
 	}
 }
 

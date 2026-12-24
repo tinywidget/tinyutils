@@ -2,7 +2,10 @@ package ui
 
 import "tinyutils/look"
 
-var mineIcon = look.Icon(func(p *look.Pen) {
+var mineIcon = look.Icon(Icon)
+
+// Icon draws a mine, which is also the app's icon for the launcher.
+func Icon(p *look.Pen) {
 	p.Dot(16, 16, 9)
 	p.Line(3, 16, 3, 16, 29)
 	p.Line(3, 3, 16, 29, 16)
@@ -10,7 +13,7 @@ var mineIcon = look.Icon(func(p *look.Pen) {
 	p.Line(3, 25, 7, 7, 25)
 	p.Erase = true
 	p.Dot(13, 13, 2.5)
-})
+}
 
 // On a cell, a flag has two colours and so needs two icons.
 var (

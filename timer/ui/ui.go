@@ -8,6 +8,7 @@ import (
 	"github.com/tinywidget/tinywidget/paint"
 
 	"tinyutils/look"
+	"tinyutils/timer/timing"
 )
 
 // Signal gets someone's attention when the timer has ended. The page always
@@ -28,16 +29,16 @@ type Page struct {
 	signals          []Signal
 	ringing          bool
 
-	ticker  func() // tick; kept, because making it takes memory
-	ticking bool   // it will be called in the next frame
+	app    *tw.App // also while another page is shown
+	frames look.Frames
 }
 
 // New builds the app.
 func New(signals ...Signal) *Page {
 	p := &Page{onTimer: tw.NewValue(true), onWatch: tw.NewValue(false)}
-	p.ticker = p.tick
+	p.frames.Each = p.tick
 	p.signals = append(signals, &p.alarm)
-	p.alarm.shown, p.alarm.onTap = tw.NewValue(false), p.stopAlarm
+	p.alarm.page = p
 	p.tabs = look.Choice{
 		Labels: [2]string{"Timer", "Stopwatch"},
 		Icons:  [2]*paint.Icon{hourglassIcon, stopwatchIcon},
@@ -47,40 +48,31 @@ func New(signals ...Signal) *Page {
 		},
 	}
 	p.Body = &tw.Builder{Builder: func(t *tw.Theme) tw.Widget {
-		return &tw.Stack{Children: []tw.Widget{
-			&tw.Padding{
-				Padding: tw.EdgeInsets{Left: t.Px(12), Top: t.Px(8), Right: t.Px(12), Bottom: t.Px(12)},
-				Child: &tw.Column{Spacing: t.Px(8), Children: []tw.Widget{
-					&tw.Row{Spacing: t.Px(4), Children: []tw.Widget{
-						&tw.Expanded{Child: &p.tabs}, look.ThemeButton(),
-					}},
-					&tw.Expanded{Child: &tw.Stack{Children: []tw.Widget{
-						&tw.Visibility{Visible: p.onTimer, Child: p.timer.build(p, t)},
-						&tw.Visibility{Visible: p.onWatch, Child: p.watch.build(p, t)},
-					}}},
+		return &tw.Padding{
+			Padding: tw.EdgeInsets{Left: t.Px(12), Top: t.Px(8), Right: t.Px(12), Bottom: t.Px(12)},
+			Child: &tw.Column{Spacing: t.Px(8), Children: []tw.Widget{
+				&tw.Row{Spacing: t.Px(4), Children: []tw.Widget{
+					&look.BackButton{}, &tw.Expanded{Child: &p.tabs}, &look.ThemeButton{},
 				}},
-			},
-			&tw.Visibility{Visible: p.alarm.shown, Child: &p.alarm},
-		}}
+				&tw.Expanded{Child: &tw.Stack{Children: []tw.Widget{
+					&tw.Visibility{Visible: p.onTimer, Child: p.timer.build(p, t)},
+					&tw.Visibility{Visible: p.onWatch, Child: p.watch.build(p, t)},
+				}}},
+			}},
+		}
 	}}
 	return p
 }
 
-func (p *Page) now() time.Time { return p.App().Clock() }
+func (p *Page) Mount() { p.app = p.App() }
 
-// wake makes sure that tick runs in the next frame.
-func (p *Page) wake() {
-	if !p.ticking {
-		p.ticking = true
-		p.App().Post(p.ticker)
-	}
-}
+func (p *Page) now() time.Time { return p.app.Clock() }
+
+func (p *Page) wake() { p.frames.Start(p.app) }
 
 // tick shows what time it is. It runs in every frame while something moves,
-// also on the tab that can't be seen, and not at all otherwise.
-func (p *Page) tick() {
-	p.ticking = false
-	now := p.now()
+// also when another tab or another page is shown, and not at all otherwise.
+func (p *Page) tick(now time.Time) bool {
 	timer, watch := p.timer.tick(now), p.watch.tick(now)
 	ended := p.timer.Ended(now)
 	if ended {
@@ -92,9 +84,7 @@ func (p *Page) tick() {
 			}
 		}
 	}
-	if timer || watch || ended {
-		p.wake()
-	}
+	return timer || watch || ended
 }
 
 func (p *Page) stopAlarm() {
@@ -103,4 +93,30 @@ func (p *Page) stopAlarm() {
 		s.Stop()
 	}
 	p.timer.cancel()
+}
+
+// StartTimer begins a timer without a finger.
+func (p *Page) StartTimer(d time.Duration) {
+	p.timer.Start(p.now(), d)
+	p.timer.refresh()
+}
+
+// Ringing reports whether the timer has ended and nobody has tapped yet.
+func (p *Page) Ringing() bool { return p.ringing }
+
+// Status adds a line about what is going on to to, for the launcher.
+func (p *Page) Status(to []byte) []byte {
+	if p.app == nil {
+		return to
+	}
+	now := p.now()
+	switch {
+	case p.timer.Running(now):
+		return append(timing.Append(to, p.timer.Left(now)+time.Second-1), " left"...)
+	case p.timer.Paused():
+		return append(timing.Append(to, p.timer.Left(now)+time.Second-1), " paused"...)
+	case p.watch.Running():
+		return timing.Append(to, p.watch.Elapsed(now))
+	}
+	return to
 }
