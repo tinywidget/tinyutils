@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"golang.org/x/image/font"
+	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/gofont/gomedium"
 	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/opentype"
@@ -31,6 +32,9 @@ func main() {
 		sizes []int
 	}{
 		{"calculator", gomedium.TTF, "0123456789.,+–×÷=%±Ce", []int{40, 30}},
+		{"converter", gomedium.TTF, "0123456789.,–±Ce", []int{44, 34, 26}},
+		{"game2048", gobold.TTF, "0123456789", []int{52, 40, 32, 26, 20, 16}},
+		{"sudoku", gomedium.TTF, "123456789", []int{17, 13}},
 		{"timer", goregular.TTF, "0123456789:.", []int{88}},
 	} {
 		var src bytes.Buffer

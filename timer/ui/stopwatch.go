@@ -7,6 +7,7 @@ import (
 	tw "github.com/tinywidget/tinywidget"
 	"github.com/tinywidget/tinywidget/paint"
 
+	"tinyutils/look"
 	"tinyutils/timer/timing"
 )
 
@@ -15,7 +16,7 @@ type watchPage struct {
 	page  *Page
 	time  readout
 	laps  tw.ListView
-	left  softButton // Lap or Reset
+	left  look.SoftButton // Lap or Reset
 	right tw.FilledButton
 }
 

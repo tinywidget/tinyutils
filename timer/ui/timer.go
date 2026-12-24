@@ -6,6 +6,7 @@ import (
 
 	tw "github.com/tinywidget/tinywidget"
 
+	"tinyutils/look"
 	"tinyutils/timer/timing"
 )
 
@@ -18,7 +19,7 @@ type timerPage struct {
 	timing.Timer
 	page              *Page
 	setting, counting *tw.Value[bool]
-	wheels            [3]wheel // hours, minutes, seconds
+	wheels            [3]look.Wheel // hours, minutes, seconds
 	start             tw.FilledButton
 	ring              ring
 	left              readout
@@ -35,14 +36,16 @@ func (p *timerPage) build(page *Page, t *tw.Theme) tw.Widget {
 	wheels := &tw.Row{Spacing: t.Px(8)}
 	for i, label := range []string{"hours", "minutes", "seconds"} {
 		w := &p.wheels[i]
-		w.count, w.wake, w.changed = 60, page.wake, p.wheelTurned
+		w.Count, w.Changed = 60, p.wheelTurned
 		wheels.Children = append(wheels.Children, &tw.Expanded{Child: &tw.Column{
 			MainAxisSize: tw.MainAxisMin,
 			Children:     []tw.Widget{&tw.Text{Data: label, Style: tw.BodySmall}, w},
 		}})
 	}
-	p.wheels[0].count = 24
-	p.wheels[1].pos, p.wheels[1].target = 5, 5
+	p.wheels[0].Count = 24
+	p.wheels[0].Set(int(last / time.Hour))
+	p.wheels[1].Set(int(last / time.Minute % 60))
+	p.wheels[2].Set(int(last / time.Second % 60))
 	p.wheelTurned()
 
 	set := &tw.Column{MainAxisAlignment: tw.MainAxisSpaceEvenly, Children: []tw.Widget{wheels}}
@@ -63,7 +66,7 @@ func (p *timerPage) build(page *Page, t *tw.Theme) tw.Widget {
 	count := &tw.Column{Children: []tw.Widget{
 		&tw.Expanded{Child: &p.ring},
 		&tw.Row{Spacing: t.Px(8), Children: []tw.Widget{
-			&tw.Expanded{Child: newSoftButton("Cancel", p.cancel)}, &tw.Expanded{Child: &p.pause},
+			&tw.Expanded{Child: look.NewSoftButton("Cancel", p.cancel)}, &tw.Expanded{Child: &p.pause},
 		}},
 	}}
 	return &tw.Stack{Children: []tw.Widget{
@@ -73,17 +76,17 @@ func (p *timerPage) build(page *Page, t *tw.Theme) tw.Widget {
 }
 
 func (p *timerPage) preset(minutes int) tw.Widget {
-	return newSoftButton(strconv.Itoa(minutes)+" min", func() {
+	return look.NewSoftButton(strconv.Itoa(minutes)+" min", func() {
 		now := p.page.now()
-		p.wheels[0].turnTo(0, now)
-		p.wheels[1].turnTo(minutes, now)
-		p.wheels[2].turnTo(0, now)
+		p.wheels[0].TurnTo(0, now)
+		p.wheels[1].TurnTo(minutes, now)
+		p.wheels[2].TurnTo(0, now)
 	})
 }
 
 // chosen is what the wheels say.
 func (p *timerPage) chosen() time.Duration {
-	h, m, s := p.wheels[0].value(), p.wheels[1].value(), p.wheels[2].value()
+	h, m, s := p.wheels[0].Value(), p.wheels[1].Value(), p.wheels[2].Value()
 	return time.Duration(h*3600+m*60+s) * time.Second
 }
 
@@ -98,7 +101,13 @@ func (p *timerPage) wheelTurned() {
 	}
 }
 
-func (p *timerPage) begin() { p.page.StartTimer(p.chosen()) }
+// last is what the wheels start with: the last time that was used.
+var last = 5 * time.Minute
+
+func (p *timerPage) begin() {
+	last = p.chosen()
+	p.page.StartTimer(last)
+}
 
 func (p *timerPage) pauseOrResume() {
 	if now := p.page.now(); p.Paused() {
@@ -134,15 +143,11 @@ func (p *timerPage) refresh() {
 
 // tick returns whether it has to be called again.
 func (p *timerPage) tick(now time.Time) bool {
-	moving := false
-	for i := range len(p.wheels) {
-		moving = p.wheels[i].move(now) || moving
-	}
 	if p.Set() {
 		// Rounded up, so that it is 0:00 at the end and not a second before.
 		left := p.Left(now)
 		p.left.show(left+time.Second-1, false)
 		p.ring.show(float32(left) / float32(p.Length()))
 	}
-	return moving || p.Running(now)
+	return p.Running(now)
 }

@@ -17,8 +17,9 @@ var Light = func() tw.Theme {
 	c.SurfacePressed, c.Dialog = paint.Hex(0xDFD4C6), paint.Hex(0xFCF9F5)
 	c.Key, c.KeySpecial = paint.Hex(0xFFFFFF), paint.Hex(0xDED2C2)
 	c.OutlineVariant, c.Outline = paint.Hex(0xD8CCBD), paint.Hex(0x8C8073)
-	c.ScrollBar = paint.Hex(0xB5A898)
+	c.ScrollBar, c.SurfaceContainerHighest = paint.Hex(0xB5A898), paint.Hex(0xE8DFD2)
 	c.Error = paint.Hex(0xC92A2A)
+	c.DisabledSurface, c.OnDisabled = paint.Hex(0xE4DBCF), paint.Hex(0xA3988B)
 	return t
 }()
 
@@ -31,8 +32,9 @@ var Dark = func() tw.Theme {
 	c.SurfacePressed, c.Dialog = paint.Hex(0x504438), paint.Hex(0x302820)
 	c.Key, c.KeySpecial = paint.Hex(0x302820), paint.Hex(0x504438)
 	c.OutlineVariant, c.Outline = paint.Hex(0x403428), paint.Hex(0x9C9083)
-	c.ScrollBar = paint.Hex(0x807468)
+	c.ScrollBar, c.SurfaceContainerHighest = paint.Hex(0x807468), paint.Hex(0x403428)
 	c.Error = paint.Hex(0xFF8787)
+	c.DisabledSurface, c.OnDisabled = paint.Hex(0x2C241C), paint.Hex(0x7A6E62)
 	return t
 }()
 

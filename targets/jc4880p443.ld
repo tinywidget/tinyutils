@@ -73,7 +73,8 @@ SECTIONS
         . += _stack_size;
         _stack_top = .;
         . = ALIGN(16);
-        . += DEFINED(__num_stacks) && __num_stacks >= 2 ? _stack_size : 0;
+        /* CHANGED: no stack for core 1, which only runs with TinyGo's "cores"
+         * scheduler. This target uses "tasks". Saves 32 KB for Wi-Fi. */
         _stack1_top = .;
     } >SRAM
 
@@ -126,6 +127,9 @@ SECTIONS
 
     /* Heap starts after IRAM. */
     . = ALIGN(4);
+    /* The SRAM below 0x4FF40000 may be usable, too. Two tries with the heap
+     * there crashed, but maybe only because of what tinywidget's
+     * backend/internal/p4/clock.go is about. */
     _heap_start = ABSOLUTE(.);
     _heap_end = ORIGIN(SRAM) + LENGTH(SRAM);
 
@@ -202,11 +206,15 @@ _psram_start = ORIGIN(PSRAM);
 _psram_end = ORIGIN(PSRAM) + LENGTH(PSRAM);
 ASSERT(LENGTH(PSRAM) <= 64M, "__psram_size is larger than the 64MB PSRAM window")
 
+ASSERT(_ebss <= ORIGIN(SRAM) + LENGTH(SRAM), "static data does not fit in SRAM")
+
 _globals_start = _sdata;
 _globals_end = _ebss;
 
 /* Default stack size.  go-mp3 and other decoders need well over 4 KB. */
-_stack_size = 32K;
+/* CHANGED from 32K: only the scheduler and interrupts run on it, and all
+ * goroutines, main included, have stacks of their own. */
+_stack_size = 16K;
 
 /* ROM function addresses for ESP32-P4.
  * Source: ESP-IDF components/esp_rom/esp32p4/ld/esp32p4.rom.ld
@@ -219,3 +227,14 @@ PROVIDE( ets_set_appcpu_boot_addr = 0x4fc000a8 );
  */
 Cache_Invalidate_All        = 0x4fc00404;
 Cache_FLASH_MMU_Set         = 0x4fc00518;
+
+/* ADDED for package keep: the ROM's flash functions, for chip revisions
+ * below 3. Source: ESP-IDF components/esp_rom/esp32p4/ld/esp32p4.rom.ld and
+ * esp32p4.rom.eco0_4.ld. On revision 3, rom_spiflash_legacy_data is at
+ * 0x4ffbffe8 instead.
+ */
+esp_rom_spiflash_erase_sector = 0x4fc0014c;
+esp_rom_spiflash_write        = 0x4fc00154;
+esp_rom_spiflash_read         = 0x4fc00158;
+esp_rom_spiflash_unlock       = 0x4fc0015c;
+rom_spiflash_legacy_data      = 0x4ff3ffe8;

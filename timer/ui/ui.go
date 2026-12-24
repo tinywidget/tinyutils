@@ -104,6 +104,11 @@ func (p *Page) StartTimer(d time.Duration) {
 // Ringing reports whether the timer has ended and nobody has tapped yet.
 func (p *Page) Ringing() bool { return p.ringing }
 
+// Idle reports whether nothing is lost if the page goes and is made again.
+func (p *Page) Idle() bool {
+	return !p.ringing && !p.timer.Set() && !p.watch.Running() && p.watch.Elapsed(time.Time{}) == 0
+}
+
 // Status adds a line about what is going on to to, for the launcher.
 func (p *Page) Status(to []byte) []byte {
 	if p.app == nil {

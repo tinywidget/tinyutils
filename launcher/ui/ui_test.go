@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"testing"
 	"time"
+	"weak"
 
 	tw "github.com/tinywidget/tinywidget"
 	"github.com/tinywidget/tinywidget/paint"
@@ -85,11 +86,28 @@ func (b *bench) tapAt(x, y int) {
 
 func (b *bench) tap(w tw.Widget) {
 	b.t.Helper()
+	if t, ok := w.(*tile); ok {
+		b.reach(t)
+	}
 	if w == nil || w.Base().App() == nil {
 		b.t.Fatalf("%s: no %T on the screen", b.name, w)
 	}
 	at := b.app.OnScreen(w)
 	b.tapAt((at.X0+at.X1)/2, (at.Y0+at.Y1)/2)
+}
+
+// reach scrolls to a tile.
+func (b *bench) reach(t *tile) {
+	at := b.app.OnScreen(t)
+	view := find[*tw.SingleChildScrollView](b.home, nil)
+	if at.Y1 > b.H {
+		view.ScrollTo(view.Offset() + at.Y1 - b.H)
+	} else if bar := b.app.Theme().AppBarHeight; at.Y0 < bar {
+		view.ScrollTo(view.Offset() + at.Y0 - bar)
+	} else {
+		return
+	}
+	b.wait(2 * time.Second)
 }
 
 func (b *bench) shot(name string) {
@@ -104,6 +122,9 @@ func (b *bench) shot(name string) {
 func find[W tw.Widget](w tw.Widget, ok func(W) bool) (found W) {
 	if f, is := w.(W); is && (ok == nil || ok(f)) {
 		return f
+	}
+	if v, is := w.(*tw.SingleChildScrollView); is && tw.Widget(v.Child) != nil { // it doesn't tell
+		return find(v.Child, ok)
 	}
 	for i := range w.ChildCount() {
 		if f := find(w.ChildAt(i), ok); tw.Widget(f) != tw.Widget(found) {
@@ -157,7 +178,16 @@ func (b *bench) back() {
 	}
 }
 
-func (b *bench) status(i int) string { return string(b.home.tiles[i].status.text) }
+func (b *bench) tile(name string) *tile {
+	for _, t := range b.home.tiles {
+		if t.name == name {
+			return t
+		}
+	}
+	panic(name)
+}
+
+func (b *bench) status(name string) string { return string(b.tile(name).status.text) }
 
 func TestStateStays(t *testing.T) {
 	for i := range screens {
@@ -188,7 +218,7 @@ func TestStateStays(t *testing.T) {
 		b.shot("timer")
 		b.back()
 		b.wait(30 * time.Second)
-		if s := b.status(2); s != "4:30 left" && s != "4:29 left" {
+		if s := b.status("Timer"); s != "4:30 left" && s != "4:29 left" {
 			t.Errorf("%s: the tile says %q", b.name, s)
 		}
 		b.shot("home-timer")
@@ -204,9 +234,12 @@ func TestStateStays(t *testing.T) {
 		}
 		b.back()
 
-		if open[*minesweeper.Page](b, "Minesweeper") != game || game.Clock() != clock && game.Clock() != "0:11" {
-			t.Error(b.name, "the clock went on:", game.Clock())
+		// This page was dropped, and the game comes from what it has saved.
+		again := open[*minesweeper.Page](b, "Minesweeper")
+		if again == game || again.Clock() != clock && again.Clock() != "0:11" {
+			t.Error(b.name, "the clock went on, or the page was kept:", again.Clock())
 		}
+		game = again
 		b.wait(5 * time.Second)
 		if c := game.Clock(); c != "0:15" && c != "0:16" {
 			t.Error(b.name, "the clock doesn't go on:", c)
@@ -218,7 +251,7 @@ func TestStateStays(t *testing.T) {
 		}
 		b.button("Pause")
 		b.back()
-		if s := b.status(2); len(s) != len("4:10 paused") {
+		if s := b.status("Timer"); len(s) != len("4:10 paused") {
 			t.Errorf("%s: the tile says %q", b.name, s)
 		}
 	}
@@ -271,8 +304,8 @@ func TestAlarm(t *testing.T) {
 		page.StartTimer(5 * time.Second)
 		b.wait(6 * time.Second)
 		b.tapAt(b.W/2, b.H/2)
-		if b.app.CanPop() || page.Ringing() || b.status(2) != "" {
-			t.Errorf("%s: not at home: %q", b.name, b.status(2))
+		if b.app.CanPop() || page.Ringing() || b.status("Timer") != "" {
+			t.Errorf("%s: not at home: %q", b.name, b.status("Timer"))
 		}
 	}
 }
@@ -304,7 +337,11 @@ func TestTheme(t *testing.T) {
 			b.tap(tile)
 			check(tile.name)
 			b.shot("dark-" + tile.name)
-			b.tap(find[*look.ThemeButton](tile.page, nil))
+			if button := find[*look.ThemeButton](tile.page, nil); button != nil {
+				b.tap(button)
+			} else { // Settings has a switch
+				b.tap(find[*tw.Switch](tile.page, nil))
+			}
 			dark = !dark
 			check(tile.name + " after a change")
 			b.back()
@@ -313,7 +350,8 @@ func TestTheme(t *testing.T) {
 	}
 }
 
-// TestOpenOften opens and leaves apps 200 times.
+// TestOpenOften opens and leaves apps 1000 times. A few KB more are what the
+// games have saved; a leak would be more than 16 bytes each time.
 func TestOpenOften(t *testing.T) {
 	for i := range screens {
 		b := start(t, i)
@@ -343,7 +381,7 @@ func TestOpenOften(t *testing.T) {
 			round(n)
 		}
 		layers, before := b.layers, heap()
-		for n := range 200 {
+		for n := range 1000 {
 			round(n)
 		}
 		after := heap()
@@ -351,7 +389,7 @@ func TestOpenOften(t *testing.T) {
 		if b.layers != layers {
 			t.Errorf("%s: %d layers, and then %d", b.name, layers, b.layers)
 		}
-		if after > before+4096 {
+		if after > before+16*1000 {
 			t.Errorf("%s: the heap grew from %d to %d", b.name, before, after)
 		}
 	}
@@ -375,7 +413,7 @@ func TestIdleAndLive(t *testing.T) {
 		t.Errorf("live: %v allocations", n)
 	}
 	frames, pixels = b.app.Stats.Frames-frames, b.app.Stats.Pixels-pixels
-	line := b.home.tiles[2].status.Size()
+	line := b.tile("Timer").status.Size()
 	if frames < 9 || frames > 11 || pixels > 2*frames*line.W*line.H {
 		t.Errorf("live: %d pixels in %d frames, the line is %v", pixels, frames, line)
 	}
@@ -414,5 +452,60 @@ func TestMoreApps(t *testing.T) {
 	b.tap(b.home.tiles[7])
 	if b.home.open != b.home.tiles[7] {
 		t.Error("the last one didn't open")
+	}
+}
+
+// TestPagesGo checks that nothing holds on to the page of an app that was
+// closed, if the launcher drops it.
+func TestPagesGo(t *testing.T) {
+	b := start(t, 0)
+	for _, tile := range b.home.tiles {
+		if tile.life != saved {
+			continue
+		}
+		b.tap(tile)
+		b.wait(time.Second)
+		page := weak.Make(tile.page)
+		b.back()
+		b.wait(time.Second)
+		if tile.page != nil {
+			t.Error(tile.name, "wasn't dropped")
+		}
+		runtime.GC()
+		runtime.GC()
+		if page.Value() != nil {
+			t.Error("something still has the page of", tile.name)
+		}
+	}
+}
+
+// TestIdleTimerGoes: the timer's page is large, so it is only kept while it has
+// something to do.
+func TestIdleTimerGoes(t *testing.T) {
+	for i := range screens {
+		b := start(t, i)
+		page := open[*timer.Page](b, "Timer")
+		b.back()
+		b.wait(100 * time.Millisecond)
+		if b.tile("Timer").page != nil {
+			t.Error(b.name, "an idle timer was kept")
+		}
+		page = open[*timer.Page](b, "Timer")
+		page.StartTimer(20 * time.Second)
+		b.back()
+		b.wait(10 * time.Second)
+		if b.tile("Timer").page == nil {
+			t.Fatal(b.name, "a running timer was dropped")
+		}
+		b.wait(11 * time.Second)
+		if !page.Ringing() {
+			t.Fatal(b.name, "no alarm")
+		}
+		b.wait(time.Second)
+		b.tapAt(b.W/2, b.H/2)
+		b.wait(100 * time.Millisecond)
+		if b.tile("Timer").page != nil {
+			t.Error(b.name, "kept after the alarm")
+		}
 	}
 }

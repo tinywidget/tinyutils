@@ -10,9 +10,17 @@ func Icon(draw func(p *Pen)) *paint.Icon {
 	return icon
 }
 
-// IconOf makes an icon of size x size pixels, which has to be an even number.
+const maxIcon = 48
+
+// iconPixels is where icons are drawn. With a new piece of memory for each, the
+// finished icons would lie between the pieces, and leave only small gaps when
+// those are free again: on the Guition board no 5 KB in one piece, of 88 KB.
+var iconPixels [maxIcon * maxIcon]uint16
+
+// IconOf makes an icon of size x size pixels, which has to be an even number,
+// and at most 48.
 func IconOf(size int, draw func(p *Pen)) *paint.Icon {
-	pix := make([]uint16, size*size)
+	pix := iconPixels[:size*size]
 	p := &Pen{canvas: paint.NewCanvas(pix, size, size), scale: float32(size) / 32}
 	p.canvas.Fill(p.canvas.Clip, paint.Hex(0))
 	draw(p)

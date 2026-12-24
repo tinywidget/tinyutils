@@ -9,7 +9,7 @@ import (
 	"tinyutils/look"
 )
 
-// grid puts the tiles in two columns.
+// grid puts the tiles in three columns.
 type grid struct {
 	tw.Node
 	children []tw.Widget
@@ -19,9 +19,9 @@ func (g *grid) ChildCount() int         { return len(g.children) }
 func (g *grid) ChildAt(i int) tw.Widget { return g.children[i] }
 
 func (g *grid) Layout(c tw.Constraints) tw.Size {
-	const columns = 2
+	const columns = 3
 	t := g.Theme()
-	gap, high := t.Px(16), t.Px(216)
+	gap, high := t.Px(12), t.Px(164)
 	wide := (c.MaxW - (columns+1)*gap) / columns
 	for i, w := range g.children {
 		tw.LayoutChild(w, tw.Tight(wide, high))
@@ -48,11 +48,11 @@ func (t *tile) ChildAt(int) tw.Widget { return &t.status }
 func (t *tile) Layout(c tw.Constraints) tw.Size {
 	th := t.Theme()
 	if t.picture == nil {
-		t.picture = look.IconOf(th.Px(64), t.icon)
+		t.picture = look.IconOf(th.Px(48), t.icon)
 	}
 	line := th.Fonts[tw.BodySmall].Height()
-	tw.LayoutChild(&t.status, tw.Tight(c.MaxW-2*th.Px(20), line))
-	tw.PlaceChild(&t.status, th.Px(20), c.MaxH-th.Px(14)-line)
+	tw.LayoutChild(&t.status, tw.Tight(c.MaxW-2*th.Px(8), line))
+	tw.PlaceChild(&t.status, th.Px(8), c.MaxH-th.Px(8)-line)
 	return tw.Size{W: c.MaxW, H: c.MaxH}
 }
 
@@ -75,14 +75,22 @@ func (t *tile) Paint(c *paint.Canvas) {
 	if t.pressed {
 		back = col.SurfacePressed
 	}
-	c.RRect(paint.XYWH(0, 0, s.W, s.H), th.Px(28), back)
+	c.RRect(paint.XYWH(0, 0, s.W, s.H), th.Px(24), back)
 
-	badge, top := th.Px(108), th.Px(18)
-	c.RRect(paint.XYWH((s.W-badge)/2, top, badge, badge), th.Px(32), col.Primary)
+	badge, top := th.Px(80), th.Px(14)
+	c.RRect(paint.XYWH((s.W-badge)/2, top, badge, badge), th.Px(24), col.Primary)
 	c.Icon(t.picture, (s.W-t.picture.Size)/2, top+(badge-t.picture.Size)/2, col.OnPrimary)
 
-	f := th.Fonts[tw.LabelLarge]
-	c.Text(f, (s.W-f.Width(t.name))/2, top+badge+th.Px(12), t.name, col.OnSurface)
+	f := labelFont(th, t.name, s.W-th.Px(8))
+	c.Text(f, (s.W-f.Width(t.name))/2, top+badge+th.Px(8), t.name, col.OnSurface)
+}
+
+// labelFont is the biggest one of two in which a name fits.
+func labelFont(t *tw.Theme, name string, width int) *paint.Font {
+	if f := t.Fonts[tw.LabelLarge]; f.Width(name) <= width {
+		return f
+	}
+	return t.Fonts[tw.BodySmall]
 }
 
 // status is the line at the bottom of a tile. It is a widget of its own, so
@@ -94,14 +102,12 @@ type status struct {
 
 // update asks the app for its line, and returns whether it has one.
 func (s *status) update(t *tile) bool {
-	if t.page == nil {
-		return false
+	s.next = s.next[:0]
+	if t.page != nil {
+		if from, ok := t.page.child.(teller); ok {
+			s.next = from.Status(s.next)
+		}
 	}
-	from, ok := t.page.child.(teller)
-	if !ok {
-		return false
-	}
-	s.next = from.Status(s.next[:0])
 	if !bytes.Equal(s.text, s.next) {
 		s.text, s.next = s.next, s.text
 		s.MarkPaint()

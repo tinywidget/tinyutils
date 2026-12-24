@@ -71,7 +71,7 @@ func (b *bench) tap(label string) {
 	b.t.Helper()
 	w := find(b.page, func(w tw.Widget) bool {
 		switch w := w.(type) {
-		case *softButton:
+		case *look.SoftButton:
 			return w.Label == label
 		case *tw.FilledButton:
 			return w.Label == label
@@ -107,8 +107,8 @@ func TestCountDown(t *testing.T) {
 		b.shot("set")
 		b.tap("10 min")
 		b.Wait(time.Second)
-		if p.chosen() != 10*time.Minute || p.wheels[1].pos != 10 {
-			t.Error(p.chosen(), p.wheels[1].pos)
+		if p.chosen() != 10*time.Minute || p.wheels[1].Turning() {
+			t.Error(p.chosen(), p.wheels[1].Turning())
 		}
 		b.tap("1 min")
 		b.tap("Start") // while the wheel turns
@@ -214,20 +214,20 @@ func TestWheels(t *testing.T) {
 	p := &b.page.timer
 	settle := func() { b.Wait(2 * time.Second) }
 	at := p.wheels[2].Bounds()
-	x, row := (at.X0+at.X1)/2, p.wheels[2].row()
+	x, row := (at.X0+at.X1)/2, p.wheels[2].Size().H/3
 
 	b.TapAt(x, at.Y1-9) // the next number
 	settle()
 	b.TapAt(x, at.Y1-9)
 	settle()
-	if v := p.wheels[2].value(); v != 2 {
+	if v := p.wheels[2].Value(); v != 2 {
 		t.Error("after two taps", v)
 	}
 	b.TapAt(x, at.Y0+9)
 	settle()
 	b.TapAt(x, (at.Y0+at.Y1)/2) // the middle does nothing
 	settle()
-	if v := p.wheels[2].value(); v != 1 {
+	if v := p.wheels[2].Value(); v != 1 {
 		t.Error("after a tap above", v)
 	}
 
@@ -245,20 +245,20 @@ func TestWheels(t *testing.T) {
 	b.Wait(200 * time.Millisecond)
 	b.Down = false
 	settle()
-	if v := p.wheels[2].value(); v != 59 || p.wheels[2].pos != 59 {
-		t.Error("after a slow drag", v, p.wheels[2].pos)
+	if v := p.wheels[2].Value(); v != 59 || p.wheels[2].Turning() {
+		t.Error("after a slow drag", v, p.wheels[2].Turning())
 	}
 
 	drag(1, 4) // and quickly
 	b.Down = false
 	settle()
-	if v := p.wheels[2].value(); v > 57 || v < 45 {
+	if v := p.wheels[2].Value(); v > 57 || v < 45 {
 		t.Error("after a quick one", v)
 	}
 
 	// Nothing to start from 0:00:00.
 	for i := range p.wheels {
-		p.wheels[i].turnTo(0, b.page.now())
+		p.wheels[i].TurnTo(0, b.page.now())
 	}
 	settle()
 	b.shot("zero")

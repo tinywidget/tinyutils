@@ -19,12 +19,19 @@ func (b *ThemeButton) Layout(c tw.Constraints) tw.Size {
 	return b.IconButton.Layout(c)
 }
 
-func (b *ThemeButton) change() {
-	if IsDark(b.Theme()) {
-		b.App().SetTheme(&Light)
+func (b *ThemeButton) change() { SetDark(b.App(), !IsDark(b.Theme())) }
+
+// OnTheme is told when someone chooses a theme, so that it can be remembered.
+var OnTheme = func(dark bool) {}
+
+// SetDark changes the theme of the whole app.
+func SetDark(app *tw.App, dark bool) {
+	if dark {
+		app.SetTheme(&Dark)
 	} else {
-		b.App().SetTheme(&Dark)
+		app.SetTheme(&Light)
 	}
+	OnTheme(dark)
 }
 
 // BackButton leaves an app that was opened from the launcher. An app that runs

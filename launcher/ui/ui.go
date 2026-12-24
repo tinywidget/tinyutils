@@ -1,6 +1,6 @@
 // Package ui is the launcher: a home page with a tile for each app. It opens
-// an app's page above itself, and keeps it when that is closed, so everything
-// in it is still there the next time.
+// an app's page above itself. Everything in it is still there the next time,
+// because the launcher keeps the page or the app has saved it.
 package ui
 
 import (
@@ -8,6 +8,8 @@ import (
 
 	tw "github.com/tinywidget/tinywidget"
 
+	"tinyutils/beep"
+	"tinyutils/keep"
 	"tinyutils/look"
 )
 
@@ -16,7 +18,30 @@ type entry struct {
 	name string
 	icon func(p *look.Pen)       // on 32 x 32
 	make func(h *Home) tw.Widget // called when it is first opened
+	life life
 }
+
+// life is how long an app's page is kept in memory. There isn't enough of it on
+// the Guition board to keep all of them.
+type life uint8
+
+const (
+	// stays is for an app that would lose something. Its page is kept from when
+	// it is first opened, or if it is an idler, while it isn't idle.
+	stays life = iota
+	// saved is for an app that keeps everything with package keep. Its page is
+	// dropped when it is closed, and made again the next time.
+	saved
+	// early is for an app that has something to do before it is opened. Its page
+	// is made at the start, has to be a starter, and stays.
+	early
+)
+
+// starter is an app that does something while its page isn't open.
+type starter interface{ Start(app *tw.App) }
+
+// idler is an app that loses nothing without its page at some times.
+type idler interface{ Idle() bool }
 
 // pauser is an app that has something to stop while an alarm covers it.
 // Opening and closing its page doesn't need this: it can have the methods
@@ -36,13 +61,16 @@ type Home struct {
 	tiles  []*tile
 	open   *tile // the app on the screen, or nil
 	frames look.Frames
+
+	beep    sound
+	beeping int // how many apps want it
 }
 
 // New builds the launcher.
 func New() *Home { return build(apps) }
 
 func build(apps []entry) *Home {
-	h := &Home{}
+	h := &Home{beep: &beep.Beeper{}}
 	h.frames.Each = h.tick
 	grid := &grid{}
 	for i := range apps {
@@ -55,11 +83,36 @@ func build(apps []entry) *Home {
 	return h
 }
 
+// Mount runs at the start.
+func (h *Home) Mount() {
+	for _, t := range h.tiles {
+		if t.life == early {
+			t.open().(starter).Start(h.App())
+			h.frames.Start(h.App())
+		}
+	}
+}
+
+// open returns the app's page, and makes it if there is none yet.
+func (t *tile) open() tw.Widget {
+	if t.page == nil {
+		t.page = &slot{home: t.home, tile: t, child: t.make(t.home)}
+	}
+	return t.page.child
+}
+
+// done reports whether the page of an app that isn't open can go.
+func (t *tile) done() bool {
+	if t.life == stays {
+		i, ok := t.page.child.(idler)
+		return ok && i.Idle()
+	}
+	return t.life == saved
+}
+
 // show opens an app.
 func (h *Home) show(t *tile) {
-	if t.page == nil {
-		t.page = &slot{home: h, tile: t, child: t.make(h)}
-	}
+	t.open()
 	h.App().Push(t.page)
 	h.frames.Start(h.App())
 }
@@ -68,6 +121,18 @@ func (h *Home) show(t *tile) {
 // open, or while one has something to tell.
 func (h *Home) tick(time.Time) bool {
 	again := h.open != nil
+	for _, t := range h.tiles {
+		if t == h.open || t.page == nil {
+			continue
+		}
+		if t.done() {
+			keep.Flush() // what the page wanted to save soon
+			t.page = nil
+			free()
+		} else if _, ok := t.page.child.(idler); ok {
+			again = true // until it is idle
+		}
+	}
 	for _, t := range h.tiles {
 		again = t.status.update(t) || again
 	}

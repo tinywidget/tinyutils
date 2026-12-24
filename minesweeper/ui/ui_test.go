@@ -3,12 +3,14 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	tw "github.com/tinywidget/tinywidget"
 	"github.com/tinywidget/tinywidget/widgettest"
 
+	"tinyutils/keep"
 	"tinyutils/look"
 	"tinyutils/minesweeper/mines"
 )
@@ -325,5 +327,69 @@ func TestFewPixelsAndMemory(t *testing.T) {
 		b.step()
 	}); n != 0 {
 		t.Errorf("%v allocations for a press", n)
+	}
+}
+
+func TestBestTimesStay(t *testing.T) {
+	keep.Use(&keep.Memory{})
+	p := New()
+	p.levels[0].best, p.levels[2].best = 75, 4000
+	keep.Save(keep.Minesweeper, p.encode())
+	if q := New(); q.levels[0].best != 75 || q.levels[1].best != 0 || q.levels[2].best != 4000 {
+		t.Error(q.levels)
+	}
+	keep.Save(keep.Minesweeper, []byte{9, 9, 9})
+	if q := New(); q.levels[0].best != 0 {
+		t.Error("took damaged data")
+	}
+	keep.Use(&keep.Memory{})
+}
+
+// TestGameStays goes on with a game in a new page, as after a restart.
+func TestGameStays(t *testing.T) {
+	defer keep.Use(&keep.Memory{})
+	for i := range screens {
+		keep.Use(&keep.Memory{})
+		b := start(t, i)
+		b.choose("Hard")
+		b.tap(20)
+		b.hold(b.pick(hidden), 500*time.Millisecond)
+		b.Wait(30 * time.Second)
+		b.page.Pause()
+		keep.Flush()
+		old := b.game()
+
+		b = start(t, i)
+		g := b.game()
+		if b.page.level.name != "Hard" || b.page.clock.Get() < "0:30" || b.page.clock.Get() > "0:32" {
+			t.Error(b.name, b.page.level.name, b.page.clock.Get())
+		}
+		if !slices.Equal(g.Cells, old.Cells) || g.Left() != old.Left() || g.State != old.State {
+			t.Fatal(b.name, "another game")
+		}
+		b.Wait(5 * time.Second)
+		if c := b.page.clock.Get(); c < "0:35" || c > "0:37" {
+			t.Error(b.name, "the clock is at", c)
+		}
+		for !b.game().Over() {
+			b.tap(b.pick(safe))
+		}
+		if b.game().State != mines.Won {
+			t.Error(b.name, "can't be won")
+		}
+		keep.Flush()
+
+		// A game that is over isn't kept, but the level is.
+		b = start(t, i)
+		if b.game().State != mines.Ready || b.page.level.name != "Hard" || b.page.level.best == 0 {
+			t.Error(b.name, "after the end:", b.game().State, b.page.level)
+		}
+	}
+	// A game for a screen of another size is no use.
+	b := start(t, 0)
+	b.tap(20)
+	keep.Flush()
+	if b = start(t, 1); b.game().State != mines.Ready {
+		t.Error("a game of the wrong size")
 	}
 }
