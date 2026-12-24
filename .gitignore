@@ -1,0 +1,5 @@
+*.bin
+/calculator/calculator
+*.elf
+/minesweeper/minesweeper
+/timer/timer
