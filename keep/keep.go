@@ -65,6 +65,11 @@ func Use(f Flash) {
 	waiting = [slots]func() []byte{}
 }
 
+// Hold calls f while the display goes on without the processor, if the board
+// can do that. Erasing stops everything for about 15 ms, and without Hold the
+// Guition's screen flashes white then.
+var Hold = func(f func()) { f() }
+
 // buf is for a sector. It is here because later there may be no free piece of
 // memory on the board that is big enough. Only the app's goroutine uses it.
 var buf [sectorSize]byte
@@ -161,10 +166,12 @@ func Save(s Slot, v []byte) error {
 	for len(rec)%4 != 0 {
 		rec = append(rec, 0xFF)
 	}
-	if err := flash.Erase(to); err != nil {
-		return err
-	}
-	if err := flash.Write(to, rec); err != nil {
+	Hold(func() {
+		if err = flash.Erase(to); err == nil {
+			err = flash.Write(to, rec)
+		}
+	})
+	if err != nil {
 		return err
 	}
 	if err := flash.Read(to, buf[:]); err != nil {
@@ -175,7 +182,8 @@ func Save(s Slot, v []byte) error {
 	}
 	if s == Settings && used >= 0 {
 		// A password that was forgotten has to be really gone.
-		return flash.Erase(used)
+		Hold(func() { err = flash.Erase(used) })
+		return err
 	}
 	return nil
 }

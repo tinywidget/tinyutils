@@ -9,12 +9,20 @@ import (
 	tw "github.com/tinywidget/tinywidget"
 	"github.com/tinywidget/tinywidget/backend/jc4880"
 
+	"tinyutils/keep"
 	"tinyutils/wifi"
 	"tinyutils/wifi/radio"
 )
 
 // open starts the Guition JC4880P443C, with 480x800 pixels on 4.3 inches.
-func open() (board, error) { return jc4880.Open() }
+func open() (board, error) {
+	b, err := jc4880.Open()
+	if err != nil {
+		return nil, err
+	}
+	keep.Hold = b.Hold
+	return b, nil
+}
 
 var wireless radio.Radio
 

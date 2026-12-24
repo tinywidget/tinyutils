@@ -141,3 +141,41 @@ func TestChecksum(t *testing.T) {
 		}
 	}
 }
+
+// heldFlash notes what changes the flash without Hold.
+type heldFlash struct {
+	Memory
+	held    bool
+	changes int
+	t       *testing.T
+}
+
+func (f *heldFlash) change() {
+	f.t.Helper()
+	f.changes++
+	if !f.held {
+		f.t.Error("the display isn't held")
+	}
+}
+
+func (f *heldFlash) Erase(n int) error           { f.change(); return f.Memory.Erase(n) }
+func (f *heldFlash) Write(n int, p []byte) error { f.change(); return f.Memory.Write(n, p) }
+
+// TestHold checks that the display is held while the flash stops everything.
+func TestHold(t *testing.T) {
+	f := &heldFlash{t: t}
+	old := Hold
+	defer func() { Hold = old; Use(&Memory{}) }()
+	Hold = func(do func()) { f.held = true; do(); f.held = false }
+	Use(f)
+	for _, s := range []Slot{Solitaire, Settings} {
+		for _, v := range []string{"one", "two"} {
+			if err := Save(s, []byte(v)); err != nil || string(Load(s)) != v {
+				t.Error(s, v, err)
+			}
+		}
+	}
+	if f.changes != 9 { // two each, and Settings erases the old one
+		t.Error(f.changes, "changes")
+	}
+}
