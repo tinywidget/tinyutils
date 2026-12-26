@@ -351,7 +351,9 @@ func TestTheme(t *testing.T) {
 }
 
 // TestOpenOften opens and leaves apps 1000 times. A few KB more are what the
-// games have saved; a leak would be more than 16 bytes each time.
+// games have saved; a leak would be more than 16 bytes each time. It does the
+// same before it measures, because the heap grows by up to 30 KB at first and
+// then stays about the same.
 func TestOpenOften(t *testing.T) {
 	for i := range screens {
 		b := start(t, i)
@@ -377,7 +379,7 @@ func TestOpenOften(t *testing.T) {
 			runtime.ReadMemStats(&m)
 			return m.HeapAlloc
 		}
-		for n := range 12 {
+		for n := range 1000 {
 			round(n)
 		}
 		layers, before := b.layers, heap()
