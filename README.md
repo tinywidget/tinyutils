@@ -5,6 +5,17 @@ Small apps for boards with a touchscreen, made with
 run in a window on a PC. The launcher has all of them in one program; each is
 also a program by itself, in its own folder.
 
+<p align="center">
+  <img src="docs/home.png" width="30%" alt="The launcher's home page with ten apps">
+  <img src="docs/calculator.png" width="30%" alt="The calculator">
+  <img src="docs/timer.png" width="30%" alt="The timer, with a ring that runs out">
+</p>
+<p align="center">
+  <img src="docs/minesweeper.png" width="30%" alt="Minesweeper">
+  <img src="docs/solitaire.png" width="30%" alt="Solitaire">
+  <img src="docs/dark.png" width="30%" alt="The launcher in the dark theme">
+</p>
+
 | Program | |
 | --- | --- |
 | [`launcher`](#launcher) | a home page that opens the others |
@@ -27,7 +38,13 @@ also a program by itself, in its own folder.
 ## Run them
 
 The tinywidget repository has to be next to this folder (see `replace` in
-`go.mod`). On a PC:
+`go.mod`):
+
+    git clone https://github.com/tinywidget/tinywidget
+    git clone https://github.com/tinywidget/tinyutils
+    cd tinyutils
+
+On a PC:
 
     go run ./launcher
     go run ./launcher -small    # like the 3.5 inch screen
@@ -45,6 +62,23 @@ save goes to `tinyutils` in the folder for settings, `~/.config` on Linux.
 
 `go test ./...` uses the apps with a pretend finger, at both sizes of screen.
 With `SHOTS=/some/folder` it saves pictures of them there.
+
+## How fast it is
+
+Measured on the Guition board, with its processor at 180 MHz:
+
+| | |
+| --- | --- |
+| Memory in use after opening every app three times, at most | 154 of 202 KB |
+| Saving to the flash | about 66 ms |
+| Frames shown while the processor was blocked for 300 ms | all, one every 16.4 ms |
+
+A save erases flash, which blocks the processor for about 15 ms. So before it, the
+display gets a queue of frames that it shows by itself. Without that, the screen
+flashed.
+
+TinyWidget's README has
+[how fast scrolling is](https://github.com/tinywidget/tinywidget#how-fast-it-is).
 
 ## Launcher
 
